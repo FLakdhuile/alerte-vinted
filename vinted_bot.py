@@ -87,6 +87,9 @@ MOTS_EXCLUS = [
     "robe", "chemise", "veste", "casquette", "montre", "stickers", "sticker",
 ]
 
+# Pays des vendeurs à ignorer (codes à 2 lettres). Ex : ["US", "GB"]
+PAYS_EXCLUS = ["US"]
+
 # Mettre True pour ne recevoir QUE les bonnes et super affaires
 SEULEMENT_BONNES_AFFAIRES = False
 
@@ -126,17 +129,65 @@ def charger_vus():
         with open(FICHIER_VUS, encoding="utf-8") as f:
             data = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        return set(), set()
+        return set(), set(), {}
     if isinstance(data, list):  # ancien format : on refait un passage silencieux
-        return set(data), set()
-    return set(data.get("ids", [])), set(data.get("recherches", []))
+        return set(data), set(), {}
+    return set(data.get("ids", [])), set(data.get("recherches", [])), data.get("pays", {})
 
 
-def sauver_vus(vus, recherches, a_garder):
+def sauver_vus(vus, recherches, a_garder, pays):
     # On garde toujours les annonces visibles en ce moment, plus les 20000 plus récentes
     ids = set(a_garder) | set(sorted(vus, reverse=True)[:20000])
+    pays = dict(list(pays.items())[-5000:])  # mémoire des pays des vendeurs
     with open(FICHIER_VUS, "w", encoding="utf-8") as f:
-        json.dump({"recherches": sorted(recherches), "ids": sorted(ids, reverse=True)}, f)
+        json.dump({"recherches": sorted(recherches), "pays": pays,
+                   "ids": sorted(ids, reverse=True)}, f)
+
+
+def pays_vendeur(session, item, cache):
+    """Code pays du vendeur (ex : FR, IT, US), ou None si inconnu."""
+    # Indice gratuit : un prix d'origine en dollars = vendeur américain
+    if '"USD"' in json.dumps(item):
+        return "US"
+    vendeur = item.get("user") or {}
+    uid = vendeur.get("id") or item.get("user_id")
+    if not uid:
+        return None
+    uid = str(uid)
+    if uid in cache:
+        return cache[uid]
+    for essai in range(2):
+        try:
+            r = session.get(f"{DOMAINE}/api/v2/users/{uid}",
+                            headers={"Accept": "application/json", "Referer": DOMAINE + "/"},
+                            timeout=20)
+        except Exception as e:
+            print(f"Pays du vendeur {uid} introuvable : {e}")
+            return None
+        if r.status_code == 429:  # Vinted limite ces demandes : on attend
+            time.sleep(min(int(r.headers.get("Retry-After", 60) or 60), 90))
+            continue
+        break
+    if r.status_code != 200:
+        print(f"Pays du vendeur {uid} : HTTP {r.status_code}")
+        return None
+    try:
+        data = r.json()
+    except ValueError:
+        return None
+    data = data.get("user", data)
+    code = (data.get("country_iso_code") or data.get("country_code") or "").upper() or None
+    if code == "UK":
+        code = "GB"
+    cache[uid] = code
+    time.sleep(1)
+    return code
+
+
+def drapeau(code):
+    if not code or len(code) != 2:
+        return "🏳️ inconnu"
+    return "".join(chr(0x1F1E6 + ord(c) - ord("A")) for c in code) + f" {code}"
 
 
 # Depuis septembre 2026, la recherche Vinted est sur api.vinted.fr/svc-catalogue/items
@@ -319,7 +370,7 @@ def verdict(prix_vinted, ref):
     return "🔴 Plutôt cher", 0x95A5A6, ratio
 
 
-def alerter(item, ref):
+def alerter(item, ref, pays=None):
     prix, devise = prix_de(item)
     titre = item.get("title", "Annonce Vinted")
     url = url_de(item)
@@ -346,6 +397,7 @@ def alerter(item, ref):
             "description": f"**{etiquette}**",
             "fields": [
                 {"name": "Prix Vinted", "value": prix_txt, "inline": True},
+                {"name": "Vendeur", "value": drapeau(pays), "inline": True},
                 {"name": "Prix Discogs (moins cher en vente)", "value": detail_ref, "inline": False},
             ],
             "footer": {"text": "Vérifie que c'est bien le même pressage et l'état avant d'acheter"},
@@ -368,7 +420,7 @@ def alerter(item, ref):
 
 
 def main():
-    vus, recherches_connues = charger_vus()
+    vus, recherches_connues, cache_pays = charger_vus()
     premier_lancement = not vus  # fichier absent ou vide -> on enregistre sans alerter
 
     session = nouvelle_session()
@@ -400,13 +452,14 @@ def main():
     if os.environ.get("TEST_ALERTE", "").lower() == "true":
         if trouves:
             dernier = trouves[max(trouves)]
+            pays = pays_vendeur(session, dernier, cache_pays)
             try:
                 ref = prix_reference(dernier.get("title", ""))
             except Exception as e:
                 print(f"Discogs indisponible : {e}")
                 ref = None
-            alerter(dernier, ref)
-            print(f"TEST : alerte envoyée pour « {dernier.get('title')} »"
+            alerter(dernier, ref, pays)
+            print(f"TEST : alerte envoyée pour « {dernier.get('title')} » (vendeur : {pays})"
                   f" (Discogs : {'trouvé' if ref else 'pas de référence'})")
         else:
             print("TEST : aucune annonce trouvée, rien à envoyer.")
@@ -422,6 +475,10 @@ def main():
             prix, _ = prix_de(item)
             if PRIX_MAX is not None and prix > PRIX_MAX:
                 continue
+            pays = pays_vendeur(session, item, cache_pays)
+            if pays in PAYS_EXCLUS:
+                print(f"Ignoré (vendeur {pays}) : {item.get('title')}")
+                continue
             try:
                 ref = prix_reference(item.get("title", ""))
             except Exception as e:
@@ -432,13 +489,13 @@ def main():
                 if ratio is None or ratio > SEUIL_BONNE:
                     continue
             try:
-                alerter(item, ref)
-                print(f"Alerte : {item.get('title')}")
+                alerter(item, ref, pays)
+                print(f"Alerte : {item.get('title')} (vendeur : {pays})")
             except Exception as e:
                 print(f"Alerte impossible : {e}")
 
     vus.update(trouves.keys())
-    sauver_vus(vus, recherches_connues | recherches_ok, trouves.keys())
+    sauver_vus(vus, recherches_connues | recherches_ok, trouves.keys(), cache_pays)
     print(f"Terminé : {len(trouves)} annonces vues, {len(nouveaux)} nouvelles.")
 
 
