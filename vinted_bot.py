@@ -1,5 +1,5 @@
 """
-Bot d'alerte Vinted - vinyles city pop.
+Bot d'alerte Vinted - vinyles japonais (city pop, idoles 80s, jazz-fusion...).
 Vérifie les nouvelles annonces et envoie une alerte sur Discord (et/ou ntfy).
 
 Réglages : modifie les listes ci-dessous si tu veux ajouter des artistes
@@ -17,70 +17,75 @@ import requests
 DOMAINE = "https://www.vinted.fr"
 PRIX_MAX = None  # ex: 40 pour ignorer tout ce qui dépasse 40 €. None = pas de limite
 
-# Recherches générales (aucun filtre supplémentaire)
+# Recherches générales (le filtre vinyle s'applique aussi à elles)
 RECHERCHES_GENERALES = [
-    "city pop vinyle",
-    "city pop vinyl",
-    "city pop LP",
     "vinyle japonais",
+    "vinyle obi",
+    "lp japan obi",
 ]
 
-# Artistes : on garde l'annonce seulement si le titre/la description parle de vinyle
+# Artistes. Chaque annonce doit parler de vinyle (voir MOTS_VINYLE)
+# et ne pas être un autre objet (voir MOTS_EXCLUS).
 ARTISTES = [
-    "tatsuro yamashita",
-    "mariya takeuchi",
-    "anri",
-    "miki matsubara",
-    "taeko ohnuki",
-    "junko yagami",
-    "tomoko aran",
-    "hiroshi sato",
-    "kingo hamada",
-    "toshiki kadomatsu",
-    "meiko nakahara",
-    "omega tribe",
-    "junko ohashi",
-    "momoko kikuchi",
-    # Pionniers / Niagara / Happy End
-    "eiichi ohtaki",
-    "sugar babe",
-    "haruomi hosono",
-    "shigeru suzuki",
-    "yellow magic orchestra",
-    "akiko yano",
-    "minako yoshida",
-    # Chanteuses
-    "yumi matsutoya",
-    "yumi arai",
-    "hitomi tohyama",
-    "takako mamiya",
-    "kimiko kasai",
-    "mai yamane",
-    "asami kado",
-    "yurie kokubu",
-    "ami ozaki",
-    "kaoru akimoto",
-    "mariko takahashi",
-    "akina nakamori",
-    "yoko oginome",
-    "epo vinyle",        # nom court : on précise "vinyle"
-    "rajie vinyle",
-    # Chanteurs
-    "makoto matsushita",
-    "akira terao",
-    "takao kisugi",
-    "masaki ueda",
-    "junichi inagaki",
-    "kazuhito murata",
-    # Groupes / instrumentaux
-    "masayoshi takanaka",
-    "casiopea",
-    "piper city pop",
-    "bread butter japan",
-    "jun fukamachi",
+    # --- Les incontournables ---
+    "tatsuro yamashita", "mariya takeuchi", "anri", "miki matsubara",
+    "taeko ohnuki", "junko yagami", "tomoko aran", "hiroshi sato",
+    "kingo hamada", "toshiki kadomatsu", "meiko nakahara", "omega tribe",
+    "kiyotaka sugiyama", "carlos toshiki", "junko ohashi", "momoko kikuchi",
+    # --- Pionniers (Happy End, Niagara, Tin Pan Alley, YMO) ---
+    "eiichi ohtaki", "sugar babe", "haruomi hosono", "shigeru suzuki",
+    "happy end vinyle", "tin pan alley", "ginji ito", "yellow magic orchestra",
+    "ryuichi sakamoto", "yukihiro takahashi", "akiko yano", "minako yoshida",
+    "sadistic mika band", "the sadistics", "moonriders",
+    # --- Chanteuses city pop ---
+    "yumi matsutoya", "yumi arai", "hitomi tohyama", "takako mamiya",
+    "kimiko kasai", "mai yamane", "asami kado", "yurie kokubu", "ami ozaki",
+    "kaoru akimoto", "mariko takahashi", "epo vinyle", "rajie vinyle",
+    "yasuha", "mayumi itsuwa", "yasuko agawa", "miharu koshi",
+    "izumi kobayashi", "hiromi ohta", "akiko kobayashi", "saki kubota",
+    "maki asakawa", "sachiko kanenobu", "nanako sato", "midori karashima",
+    "chiemi manabe", "reimy", "miki imai", "toko furuuchi", "hi-fi set",
+    "yuko hara", "ann lewis", "haruko kuwana", "miyuki nakajima",
+    "chiharu matsuyama", "ryoko moriyama", "kahoru kohiruimaki",
+    # --- Idoles 80s (kayōkyoku / city pop) ---
+    "akina nakamori", "yoko oginome", "seiko matsuda", "hiromi iwasaki",
+    "naoko kawai", "miho nakayama", "noriko sakai", "kyoko koizumi",
+    "yoshie kashiwabara", "hiroko yakushimaru", "yukiko okada",
+    "hiroko taniyama", "tomoyo harada", "momoe yamaguchi", "candies vinyle",
+    "pink lady vinyle", "shizuka kudo", "mari iijima", "minako honda",
+    "iyo matsumoto", "yuki saito", "yu hayami", "hidemi ishikawa",
+    # --- Chanteurs ---
+    "makoto matsushita", "akira terao", "takao kisugi", "masaki ueda",
+    "junichi inagaki", "kazuhito murata", "kenji omura", "motoharu sano",
+    "shogo hamada", "masamichi sugi", "kazumasa oda", "yosui inoue",
+    "keisuke kuwata", "toshinobu kubota", "eikichi yazawa", "akira inoue",
+    "yoshitaka minami", "shinji harada", "takuro yoshida", "hiromi go",
+    "yutaka ozaki", "tetsuji hayashi", "kyohei tsutsumi",
+    # --- Groupes ---
+    "southern all stars", "off course vinyle", "godiego", "rebecca vinyle",
+    "princess princess", "kome kome club", "barbee boys", "c-c-b vinyle",
+    "tm network", "anzen chitai", "sing like talking", "original love vinyle",
+    "pizzicato five", "flipper's guitar", "piper vinyle", "bread butter japan",
+    # --- Jazz-fusion japonais ---
+    "masayoshi takanaka", "casiopea", "t-square", "the square vinyle",
+    "naniwa express", "kazumi watanabe", "terumasa hino", "sadao watanabe",
+    "yasuaki shimizu", "naoya matsuoka", "issei noro", "tetsuo sakurai",
+    "masaki matsubara", "jun fukamachi", "yuji ohno", "ryo fukui",
+    "hiroshi fukumura",
 ]
 
-MOTS_VINYLE = ["vinyl", "vinyle", "lp", "33t", "33 t", "33 tours", "45t", "45 tours", "disque", "obi"]
+# L'annonce doit contenir au moins un de ces mots (titre ou description)
+MOTS_VINYLE = ["vinyl", "vinyle", "vinyles", "lp", "33t", "33 t", "33 tours",
+               "45t", "45 tours", "obi", "microsillon"]
+
+# Si le TITRE contient un de ces mots, ce n'est pas un vinyle -> ignoré
+MOTS_EXCLUS = [
+    "figurine", "figure", "magazine", "revue", "livre", "book", "manga", "bd",
+    "poster", "affiche", "t-shirt", "tshirt", "tee", "sweat", "hoodie", "pull",
+    "cd", "cds", "cassette", "k7", "dvd", "blu-ray", "bluray", "vhs", "jeu",
+    "game", "carte", "card", "pins", "badge", "sac", "tote", "mug", "peluche",
+    "robe", "chemise", "veste", "casquette", "montre", "stickers", "sticker",
+]
 
 # Mettre True pour ne recevoir QUE les bonnes et super affaires
 SEULEMENT_BONNES_AFFAIRES = False
@@ -116,18 +121,22 @@ HEADERS = {
 
 
 def charger_vus():
+    """Renvoie (annonces déjà vues, recherches déjà faites au moins une fois)."""
     try:
         with open(FICHIER_VUS, encoding="utf-8") as f:
-            return set(json.load(f))
+            data = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        return None  # premier lancement
+        return set(), set()
+    if isinstance(data, list):  # ancien format : on refait un passage silencieux
+        return set(data), set()
+    return set(data.get("ids", [])), set(data.get("recherches", []))
 
 
-def sauver_vus(vus):
-    # On garde les 5000 plus récents pour que le fichier reste petit
-    ids = sorted(vus, reverse=True)[:5000]
+def sauver_vus(vus, recherches, a_garder):
+    # On garde toujours les annonces visibles en ce moment, plus les 20000 plus récentes
+    ids = set(a_garder) | set(sorted(vus, reverse=True)[:20000])
     with open(FICHIER_VUS, "w", encoding="utf-8") as f:
-        json.dump(ids, f)
+        json.dump({"recherches": sorted(recherches), "ids": sorted(ids, reverse=True)}, f)
 
 
 # Depuis septembre 2026, la recherche Vinted est sur api.vinted.fr/svc-catalogue/items
@@ -171,10 +180,13 @@ def entetes_api(s):
 
 
 def chercher(session, texte):
-    params = {"search_text": texte, "order": "newest_first", "per_page": 30, "page": 1}
+    params = {"search_text": texte, "order": "newest_first", "per_page": 20, "page": 1}
     r = None
     for essai in range(3):
         r = session.get(API_RECHERCHE, params=params, headers=entetes_api(session), timeout=20)
+        if r.status_code == 429:  # trop de requêtes : on souffle un peu
+            time.sleep(30)
+            continue
         if r.status_code not in (401, 403):
             break
         time.sleep(2)
@@ -203,9 +215,16 @@ def prix_de(item):
         return 0.0, "EUR"
 
 
-def parle_de_vinyle(item):
-    texte = f"{item.get('title', '')} {item.get('description', '')}".lower()
-    return any(m in texte for m in MOTS_VINYLE)
+def _contient(texte, mots):
+    return any(re.search(r"(?<!\w)" + re.escape(m) + r"(?!\w)", texte) for m in mots)
+
+
+def est_un_vinyle(item):
+    titre = (item.get("title") or "").lower()
+    if _contient(titre, MOTS_EXCLUS):
+        return False
+    texte = f"{titre} {(item.get('description') or '').lower()}"
+    return _contient(texte, MOTS_VINYLE)
 
 
 def url_de(item):
@@ -349,25 +368,33 @@ def alerter(item, ref):
 
 
 def main():
-    vus = charger_vus()
+    vus, recherches_connues = charger_vus()
     premier_lancement = not vus  # fichier absent ou vide -> on enregistre sans alerter
-    vus = vus or set()
 
     session = nouvelle_session()
-    trouves = {}
+    trouves = {}        # toutes les annonces vinyle trouvées
+    alertables = set()  # celles venant d'une recherche déjà faite avant
+    recherches_ok = set()
 
-    recherches = [(q, False) for q in RECHERCHES_GENERALES] + [(a, True) for a in ARTISTES]
-    for texte, filtre_vinyle in recherches:
+    for texte in RECHERCHES_GENERALES + ARTISTES:
         try:
             for item in chercher(session, texte):
-                if filtre_vinyle and not parle_de_vinyle(item):
+                if not est_un_vinyle(item):
                     continue
                 trouves[item["id"]] = item
+                if texte in recherches_connues:
+                    alertables.add(item["id"])
+            recherches_ok.add(texte)
         except Exception as e:
             print(f"Erreur sur « {texte} » : {e}")
-        time.sleep(2)  # rester discret
+        time.sleep(1.2)  # rester discret
 
-    nouveaux = [it for i, it in trouves.items() if i not in vus]
+    nouvelles_recherches = recherches_ok - recherches_connues
+    if nouvelles_recherches and not premier_lancement:
+        print(f"{len(nouvelles_recherches)} nouvelles recherches : leurs annonces actuelles "
+              "sont enregistrées sans alerte.")
+
+    nouveaux = [it for i, it in trouves.items() if i not in vus and i in alertables]
 
     # Mode test : envoie la dernière annonce trouvée sur Discord pour vérifier que tout marche
     if os.environ.get("TEST_ALERTE", "").lower() == "true":
@@ -389,7 +416,7 @@ def main():
             print("TEST : le secret DISCOGS_TOKEN est vide ou absent !")
 
     if premier_lancement:
-        print(f"Premier lancement : {len(nouveaux)} annonces existantes enregistrées, pas d'alerte.")
+        print(f"Premier lancement : {len(trouves)} annonces existantes enregistrées, pas d'alerte.")
     else:
         for item in sorted(nouveaux, key=lambda x: x["id"]):
             prix, _ = prix_de(item)
@@ -411,7 +438,7 @@ def main():
                 print(f"Alerte impossible : {e}")
 
     vus.update(trouves.keys())
-    sauver_vus(vus)
+    sauver_vus(vus, recherches_connues | recherches_ok, trouves.keys())
     print(f"Terminé : {len(trouves)} annonces vues, {len(nouveaux)} nouvelles.")
 
 
