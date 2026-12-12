@@ -1,0 +1,35 @@
+name: Alerte Vinted
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # toutes les 10 minutes
+  workflow_dispatch:          # bouton pour le lancer à la main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vinted
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python vinted_bot.py
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+      - name: Sauvegarder les annonces déjà vues
+        run: |
+          git config user.name "vinted-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add seen.json
+          git diff --staged --quiet || git commit -m "maj annonces vues"
+          git push
