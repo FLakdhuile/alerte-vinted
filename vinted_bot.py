@@ -41,43 +41,6 @@ ARTISTES = [
     "omega tribe",
     "junko ohashi",
     "momoko kikuchi",
-    # Pionniers / Niagara / Happy End
-    "eiichi ohtaki",
-    "sugar babe",
-    "haruomi hosono",
-    "shigeru suzuki",
-    "yellow magic orchestra",
-    "akiko yano",
-    "minako yoshida",
-    # Chanteuses
-    "yumi matsutoya",
-    "yumi arai",
-    "hitomi tohyama",
-    "takako mamiya",
-    "kimiko kasai",
-    "mai yamane",
-    "asami kado",
-    "yurie kokubu",
-    "ami ozaki",
-    "kaoru akimoto",
-    "mariko takahashi",
-    "akina nakamori",
-    "yoko oginome",
-    "epo vinyle",        # nom court : on précise "vinyle"
-    "rajie vinyle",
-    # Chanteurs
-    "makoto matsushita",
-    "akira terao",
-    "takao kisugi",
-    "masaki ueda",
-    "junichi inagaki",
-    "kazuhito murata",
-    # Groupes / instrumentaux
-    "masayoshi takanaka",
-    "casiopea",
-    "piper city pop",
-    "bread butter japan",
-    "jun fukamachi",
 ]
 
 MOTS_VINYLE = ["vinyl", "vinyle", "lp", "33t", "33 t", "33 tours", "45t", "45 tours", "disque", "obi"]
