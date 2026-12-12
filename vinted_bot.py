@@ -369,6 +369,25 @@ def main():
 
     nouveaux = [it for i, it in trouves.items() if i not in vus]
 
+    # Mode test : envoie la dernière annonce trouvée sur Discord pour vérifier que tout marche
+    if os.environ.get("TEST_ALERTE", "").lower() == "true":
+        if trouves:
+            dernier = trouves[max(trouves)]
+            try:
+                ref = prix_reference(dernier.get("title", ""))
+            except Exception as e:
+                print(f"Discogs indisponible : {e}")
+                ref = None
+            alerter(dernier, ref)
+            print(f"TEST : alerte envoyée pour « {dernier.get('title')} »"
+                  f" (Discogs : {'trouvé' if ref else 'pas de référence'})")
+        else:
+            print("TEST : aucune annonce trouvée, rien à envoyer.")
+        if not DISCORD_WEBHOOK:
+            print("TEST : le secret DISCORD_WEBHOOK est vide ou absent !")
+        if not DISCOGS_TOKEN:
+            print("TEST : le secret DISCOGS_TOKEN est vide ou absent !")
+
     if premier_lancement:
         print(f"Premier lancement : {len(nouveaux)} annonces existantes enregistrées, pas d'alerte.")
     else:
