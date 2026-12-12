@@ -41,6 +41,43 @@ ARTISTES = [
     "omega tribe",
     "junko ohashi",
     "momoko kikuchi",
+    # Pionniers / Niagara / Happy End
+    "eiichi ohtaki",
+    "sugar babe",
+    "haruomi hosono",
+    "shigeru suzuki",
+    "yellow magic orchestra",
+    "akiko yano",
+    "minako yoshida",
+    # Chanteuses
+    "yumi matsutoya",
+    "yumi arai",
+    "hitomi tohyama",
+    "takako mamiya",
+    "kimiko kasai",
+    "mai yamane",
+    "asami kado",
+    "yurie kokubu",
+    "ami ozaki",
+    "kaoru akimoto",
+    "mariko takahashi",
+    "akina nakamori",
+    "yoko oginome",
+    "epo vinyle",        # nom court : on précise "vinyle"
+    "rajie vinyle",
+    # Chanteurs
+    "makoto matsushita",
+    "akira terao",
+    "takao kisugi",
+    "masaki ueda",
+    "junichi inagaki",
+    "kazuhito murata",
+    # Groupes / instrumentaux
+    "masayoshi takanaka",
+    "casiopea",
+    "piper city pop",
+    "bread butter japan",
+    "jun fukamachi",
 ]
 
 MOTS_VINYLE = ["vinyl", "vinyle", "lp", "33t", "33 t", "33 tours", "45t", "45 tours", "disque", "obi"]
@@ -93,37 +130,75 @@ def sauver_vus(vus):
         json.dump(ids, f)
 
 
+# Depuis septembre 2026, la recherche Vinted est sur api.vinted.fr/svc-catalogue/items
+API_RECHERCHE = DOMAINE.replace("://www.", "://api.") + "/svc-catalogue/items"
+
+
 def nouvelle_session():
-    s = requests.Session()
-    s.headers.update(HEADERS)
-    # Visiter la page d'accueil donne les cookies nécessaires à l'API
-    s.get(DOMAINE, timeout=20)
+    # curl_cffi imite un vrai navigateur Chrome (sinon Vinted peut répondre 403)
+    try:
+        from curl_cffi import requests as navigateur
+        s = navigateur.Session(impersonate="chrome")
+    except ImportError:
+        s = requests.Session()
+        s.headers.update(HEADERS)
+    rafraichir_jeton(s)
     return s
 
 
+def rafraichir_jeton(s):
+    # Visiter la page d'accueil donne un jeton anonyme (cookie access_token_web)
+    s.get(DOMAINE + "/", timeout=20)
+    jeton = s.cookies.get("access_token_web")
+    if not jeton:
+        print("Attention : Vinted n'a pas donné de jeton (cookie access_token_web absent).")
+
+
+def entetes_api(s):
+    h = {
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "fr-FR,fr;q=0.9",
+        "Origin": DOMAINE,
+        "Referer": DOMAINE + "/",
+    }
+    jeton = s.cookies.get("access_token_web")
+    if jeton:
+        h["Authorization"] = f"Bearer {jeton}"
+    anon = s.cookies.get("anon_id")
+    if anon:
+        h["X-Anon-Id"] = anon
+    return h
+
+
 def chercher(session, texte):
-    r = session.get(
-        f"{DOMAINE}/api/v2/catalog/items",
-        params={"search_text": texte, "order": "newest_first", "per_page": 30, "page": 1},
-        timeout=20,
-    )
-    if r.status_code == 401:  # cookie expiré -> on en reprend un
-        session.get(DOMAINE, timeout=20)
-        r = session.get(
-            f"{DOMAINE}/api/v2/catalog/items",
-            params={"search_text": texte, "order": "newest_first", "per_page": 30, "page": 1},
-            timeout=20,
-        )
-    r.raise_for_status()
-    return r.json().get("items", [])
+    params = {"search_text": texte, "order": "newest_first", "per_page": 30, "page": 1}
+    r = None
+    for essai in range(3):
+        r = session.get(API_RECHERCHE, params=params, headers=entetes_api(session), timeout=20)
+        if r.status_code not in (401, 403):
+            break
+        time.sleep(2)
+        rafraichir_jeton(session)  # jeton expiré ou refusé -> on en reprend un
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code} : {r.text[:200]}")
+    data = r.json()
+    items = data.get("items")
+    if items is None and isinstance(data.get("data"), dict):
+        items = data["data"].get("items")
+    if items is None:
+        raise RuntimeError(f"Réponse inattendue, clés reçues : {list(data)[:10]}")
+    return items
 
 
 def prix_de(item):
     p = item.get("price")
     if isinstance(p, dict):
-        return float(p.get("amount", 0) or 0), p.get("currency_code", "EUR")
+        try:
+            return float(p.get("amount", 0) or 0), p.get("currency_code", "EUR")
+        except (TypeError, ValueError):
+            return 0.0, "EUR"
     try:
-        return float(p or 0), item.get("currency", "EUR")
+        return float(str(p or 0).replace(",", ".").replace("€", "").strip()), item.get("currency", "EUR")
     except (TypeError, ValueError):
         return 0.0, "EUR"
 
@@ -275,7 +350,7 @@ def alerter(item, ref):
 
 def main():
     vus = charger_vus()
-    premier_lancement = vus is None
+    premier_lancement = not vus  # fichier absent ou vide -> on enregistre sans alerter
     vus = vus or set()
 
     session = nouvelle_session()
